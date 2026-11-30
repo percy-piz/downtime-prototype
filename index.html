@@ -44,7 +44,7 @@ img { display: block; }
 .device { flex: none; width: 417px; height: 876px; padding: 12px; border-radius: 64px; background: #1A1C1B;
   box-shadow: inset 0 0 0 2px #3A3D3B, 0 40px 80px -30px rgba(16,21,19,.45), 0 12px 24px -12px rgba(16,21,19,.3); }
 .screen { position: relative; width: 393px; height: 852px; border-radius: 52px; overflow: hidden; background: var(--white); display: flex; flex-direction: column; }
-.status { position: absolute; inset: 0 0 auto; height: 54px; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 44px; font-weight: 600; font-size: 16px; pointer-events: none; transition: color .2s, background .2s; background: var(--white); }
+.status { position: absolute; inset: 0 0 auto; height: 54px; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 44px; font-weight: 600; font-size: 16px; pointer-events: none; background: var(--white); }
 .status.light { color: var(--white); background: transparent; }
 .island { position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; margin-left: -62px; background: #000; border-radius: 20px; z-index: 31; }
 .status .sys { display: flex; gap: 6px; align-items: center; }
@@ -253,6 +253,22 @@ img { display: block; }
 .tag { font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 6px; display: inline-block; margin-top: 3px; }
 .tag.new { background: var(--deal); color: var(--deal-ink); }
 .tag.back { background: var(--brand-soft); color: var(--brand); }
+.tag.gone { background: var(--soft); color: var(--mute); }
+.who.cancelled .grow b, .who.cancelled .t > span:first-child { text-decoration: line-through; color: var(--mute); }
+.who.cancelled .ava { opacity: .45; }
+.text-btn { font-weight: 600; font-size: 15px; color: var(--alert); padding: 6px 0; align-self: center; }
+.text-btn:disabled { color: var(--mute); cursor: default; }
+.pill-btn.danger { background: var(--alert-soft); color: var(--alert); }
+.rule { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); }
+.rule svg { width: 16px; height: 16px; flex: none; color: var(--brand); }
+.scrim { position: absolute; inset: 0; z-index: 60; background: rgba(16,21,19,.42); display: flex; align-items: flex-end; animation: fade .2s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+.modal { width: 100%; background: var(--white); border-radius: 28px 28px 0 0; padding: 10px 20px 36px; display: flex; flex-direction: column; gap: 14px; animation: rise .3s cubic-bezier(.2,1,.4,1); }
+@keyframes rise { from { transform: translateY(100%); } }
+.modal .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; margin-bottom: 6px; }
+.modal .summary { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--soft); }
+.modal .summary img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+.danger-btn { background: var(--alert); color: var(--white); border-radius: 14px; font-weight: 600; font-size: 16px; padding: 16px; }
 .ctrl { padding: 18px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
 .ctrl:last-child { border-bottom: 0; }
 .ctrl .v { font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
@@ -315,6 +331,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius
       <div class="view" id="view"></div>
       <div id="bar"></div>
       <nav class="tabbar" id="tabs"></nav>
+      <div id="modal"></div>
       <div class="toast" id="toast"></div>
       <div class="home-ind" id="homeind"></div>
     </div>
@@ -365,11 +382,15 @@ const fmt = (m, ampm = true) => { const h = Math.floor(m / 60), mm = m % 60, h12
 const left = (until) => { const d = until - nowMin(); return d >= 60 ? `${Math.floor(d / 60)}h ${d % 60}m` : `${d} min`; };
 const $ = (id) => document.getElementById(id);
 const money = (n) => '$' + n;
+const CANCEL_MIN = 15;
+const slotMin = (t) => { const [h, m] = t.split(':').map(Number); return (h + 12) * 60 + m; };
+const canCancel = (b) => b.day !== 'today' || slotMin(b.time) - nowMin() >= CANCEL_MIN;
+const cancelBy = (b) => fmt(slotMin(b.time) - CANCEL_MIN);
 const off = (p, pct) => Math.round(p * (1 - pct / 100));
 
 function fresh() {
   return {
-    mode: 'student', tab: 'explore', screen: 'explore', shop: null, cat: 'All', svc: 0, day: 0, slot: null, booking: false,
+    mode: 'student', tab: 'explore', screen: 'explore', ask: null, shop: null, cat: 'All', svc: 0, day: 0, slot: null, booking: false,
     last: null, push: null, saved: ['ln'], notify: true,
     shops: [
       { id: 'cc', name: 'Corner Chair Barbers', cat: 'Haircuts', street: 'Witherspoon St', walk: 6, mi: 0.3, rating: 4.8, reviews: 212, first: 25, ret: 10, until: 17 * 60, cap: 6, used: 3, visited: false,
@@ -541,6 +562,7 @@ function shopPage() {
         <div class="days">${['Today', 'Wed', 'Thu', 'Fri', 'Sat'].map((n, i) => `<button class="day ${S.day === i ? 'on' : ''}" data-day="${i}" ${i === 4 ? 'disabled' : ''}><small>${n}</small><b>${1 + i}</b></button>`).join('')}</div>
         <div class="slots">${daySlots(s).map(([t, o]) => `<button class="slot ${S.slot === t ? 'on' : ''}" data-slot="${t}" ${o ? '' : 'disabled'}>${t}</button>`).join('')}</div>
         <div class="sub" style="font-size:12.5px">Sat isn't a quiet day here, so there are no deals.</div>
+        <div class="rule">${I.check}Free to cancel up to ${CANCEL_MIN} minutes before your time.</div>
       </div>
     </div>`;
 }
@@ -588,7 +610,7 @@ function donePage() {
     <div><h1 class="h1">You're booked, Percy</h1><div class="sub" style="font-size:15px;margin-top:6px">${s.name} is expecting you ${b.day === 'today' ? 'today' : 'on ' + b.day} at ${b.time} pm.</div></div>
     <div class="ticket">
       <div class="shopline"><img src="${IMG[s.id]}" alt=""><div><div class="h3">${s.name}</div><div class="sub">${s.street} · ${s.walk} min walk</div></div></div>
-      <dl><dt>Service</dt><dd>${b.svc}</dd><dt>When</dt><dd>${b.day === 'today' ? 'Today' : b.day}, ${b.time} pm</dd><dt>Price</dt><dd><span class="was">${money(b.full)}</span> ${money(b.price)} <span style="color:var(--brand)">(${b.pct}% off)</span></dd><dt>Pay</dt><dd>At the shop</dd></dl>
+      <dl><dt>Service</dt><dd>${b.svc}</dd><dt>When</dt><dd>${b.day === 'today' ? 'Today' : b.day}, ${b.time} pm</dd><dt>Price</dt><dd><span class="was">${money(b.full)}</span> ${money(b.price)} <span style="color:var(--brand)">(${b.pct}% off)</span></dd><dt>Pay</dt><dd>At the shop</dd><dt>Cancel</dt><dd>${canCancel(b) ? 'Free until ' + cancelBy(b) : 'No longer free'}</dd></dl>
       <div class="perf"></div>
       <div class="code"><div><small>Show at the counter</small><b>${b.code}</b></div>${qr(b.seed)}</div>
     </div>
@@ -596,12 +618,13 @@ function donePage() {
     <div class="map">${mapArt()}</div>
     <div class="two"><button class="secondary">${I.cal}Add to calendar</button><button class="secondary">${I.pin}Directions</button></div>
     <button class="primary" data-go="explore" style="width:100%">Done</button>
+    <button class="text-btn" data-cancel="${b.code}" ${canCancel(b) ? '' : 'disabled'}>${canCancel(b) ? 'Cancel booking' : 'Too close to your time to cancel'}</button>
   </div>`;
 }
 
 /* ---------- student: bookings + profile ---------- */
 function bookingsPage() {
-  const up = S.bookings.filter((b) => !b.past), past = S.bookings.filter((b) => b.past);
+  const up = S.bookings.filter((b) => !b.past && !b.cancelled), past = S.bookings.filter((b) => b.past);
   return `<div class="page-top"><h1 class="h1">Bookings</h1></div>
     <div class="sec-head" style="margin-top:20px"><h2 class="h2">Upcoming</h2></div>
     <div class="sec" style="display:flex;flex-direction:column;gap:14px">
@@ -609,7 +632,7 @@ function bookingsPage() {
         <div class="ph"><img src="${IMG[s.id]}" alt="" style="width:100%;height:100%;object-fit:cover"><span class="tl badge glass" style="position:absolute;left:12px;top:12px">${b.day === 'today' ? 'Today' : b.day} · ${b.time} pm</span></div>
         <div class="body"><div class="row between"><span class="h3">${s.name}</span><span class="price">${money(b.price)}</span></div>
         <div class="sub">${b.svc} · ${s.street}</div>
-        <div class="row between" style="margin-top:6px"><span class="sub">Code <b style="color:var(--ink);letter-spacing:.1em">${b.code}</b></span><button class="pill-btn" data-open="${b.code}">View ticket</button></div></div>
+        <div class="row between" style="margin-top:6px"><span class="sub">Code <b style="color:var(--ink);letter-spacing:.1em">${b.code}</b></span><span class="row" style="gap:6px"><button class="pill-btn danger" data-cancel="${b.code}" ${canCancel(b) ? '' : 'disabled'}>Cancel</button><button class="pill-btn" data-open="${b.code}">View ticket</button></span></div></div>
       </div>`; }).join('') : `<div style="border-radius:20px;background:var(--soft);padding:22px;text-align:center"><div class="h3">No bookings yet</div><div class="sub" style="margin:6px 0 14px">Find a quiet-hour deal near campus.</div><button class="primary" data-tab="explore">Explore deals</button></div>`}
     </div>
     <div class="sec-head"><h2 class="h2">Book again</h2></div>
@@ -635,7 +658,7 @@ function profilePage() {
 function ownerChart() {
   const hrs = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], lab = ['9a', '10', '11', '12p', '1', '2', '3', '4', '5', '6', '7'];
   const walk = [5, 7, 8, 9, 7, 2, 1, 2, 6, 8, 7];
-  const dt = hrs.map((h) => S.owner.list.filter((r) => { const [hh] = r.time.split(':'); return (+hh + 12) === h; }).length);
+  const dt = hrs.map((h) => S.owner.list.filter((r) => !r.cancelled).filter((r) => { const [hh] = r.time.split(':'); return (+hh + 12) === h; }).length);
   const W = 321, base = 132, topY = 18, max = 10, bw = 20, x0 = 22, step = (W - x0 - bw) / (hrs.length - 1);
   const y = (v) => base - (v / max) * (base - topY);
   const now = 15 + 10 / 60, nx = x0 + (now - 9) * step + bw / 2;
@@ -654,13 +677,13 @@ function ownerChart() {
   return `<svg viewBox="0 0 ${W} 156" role="img" aria-label="Customers per hour today. downtime students fill the 2 to 5 pm quiet hours.">${g}</svg>`;
 }
 function ownerToday() {
-  const s = shop('cc'), o = S.owner, n = o.list.length;
-  const rev = o.list.reduce((a, r) => a + off(s.services.find((x) => x[0] === r.what)?.[1] || 32, r.kind === 'new' ? s.first : s.ret), 0);
-  const fresh = o.list.some((r) => r.fresh);
+  const s = shop('cc'), o = S.owner, live = o.list.filter((r) => !r.cancelled), n = live.length;
+  const rev = live.reduce((a, r) => a + off(s.services.find((x) => x[0] === r.what)?.[1] || 32, r.kind === 'new' ? s.first : s.ret), 0);
+  const fresh = live.some((r) => r.fresh);
   return `<div class="o-top"><div class="o-shop"><img src="${IMG.ccIn}" alt=""><div><b>${s.name}</b><small>Tuesday · quiet ${o.from} – ${o.to}</small></div></div><span class="livetag"><i></i>Live</span></div>
     <div class="o-hero"><small>Earned in quiet hours today</small><div class="big num">${money(rev)}</div><div class="delta">${n} student visits in hours that are usually empty${fresh ? ' · 1 just booked' : ''}</div></div>
     <div class="tiles">
-      <div class="tile"><b>${o.list.filter((r) => r.kind === 'new').length + 12}</b><span>new customers this month</span></div>
+      <div class="tile"><b>${live.filter((r) => r.kind === 'new').length + 12}</b><span>new customers this month</span></div>
       <div class="tile"><b>41%</b><span>came back within 60 days</span></div>
       <div class="tile"><b>${s.used}/${s.cap}</b><span>deal spots used today</span></div>
     </div>
@@ -668,10 +691,10 @@ function ownerToday() {
       <div style="margin-top:10px">${ownerChart()}</div>
       <div class="legend"><span><i style="background:#D5D9D6"></i>Usual customers</span><span><i style="background:#13784A"></i>downtime students</span></div></div>
     <div class="panel" style="margin-bottom:24px"><div class="row between" style="margin-bottom:4px"><span class="h3">Students coming in</span><span class="sub">${n} today</span></div>
-      ${o.list.slice().sort((a, b) => (a.time < b.time ? -1 : 1)).map((r) => `<div class="who ${r.fresh ? 'fresh' : ''}">
+      ${o.list.slice().sort((a, b) => (a.time < b.time ? -1 : 1)).map((r) => `<div class="who ${r.fresh ? 'fresh' : ''} ${r.cancelled ? 'cancelled' : ''}">
         <span class="ava" style="background:${r.c}">${r.who[0]}</span>
         <div class="grow"><b style="font-size:15px">${r.who}</b><div class="sub">${r.what}</div></div>
-        <div class="t">${r.time} pm<br><span class="tag ${r.kind === 'new' ? 'new' : 'back'}">${r.kind === 'new' ? 'New customer' : 'Returning'}</span></div></div>`).join('')}
+        <div class="t"><span>${r.time} pm</span><br>${r.cancelled ? '<span class="tag gone">Cancelled · spot reopened</span>' : `<span class="tag ${r.kind === 'new' ? 'new' : 'back'}">${r.kind === 'new' ? 'New customer' : 'Returning'}</span>`}</div></div>`).join('')}
     </div>`;
 }
 function rangeStyle(v, min, max) { return `--p:${((v - min) / (max - min)) * 100}%`; }
@@ -707,7 +730,7 @@ document.addEventListener('click', (e) => {
   if (t.id === 'm-student') { S.mode = 'student'; S.tab = 'explore'; S.screen = 'explore'; return render(); }
   if (t.id === 'm-owner') {
     S.mode = 'owner'; S.tab = 'today'; render();
-    if (S.push) { setTimeout(() => push(S.push), 350); S.push = null; }
+    if (S.push) { const msg = S.push; S.push = null; setTimeout(() => push(msg), 350); }
     setTimeout(() => S.owner.list.forEach((r) => (r.fresh = false)), 2000); return;
   }
   if (t.id === 'reset') { S = fresh(); render(); return toast('Demo reset'); }
@@ -721,6 +744,9 @@ document.addEventListener('click', (e) => {
   if (d.day) { S.day = +d.day; S.slot = null; return render(true); }
   if (d.slot) { S.slot = d.slot; return render(true); }
   if (t.id === 'book') return book();
+  if (d.cancel) { S.ask = d.cancel; return showModal(); }
+  if (t.id === 'keep') { S.ask = null; return showModal(); }
+  if (t.id === 'confirm-cancel') return cancelBooking();
   if (t.id === 'notify') { S.notify = !S.notify; render(true); return toast(S.notify ? 'We’ll tell you when a saved shop goes quiet' : 'Quiet-hour alerts off'); }
   if (d.wk) { S.owner.days[+d.wk] ^= 1; render(true); return toast('Quiet days updated'); }
   if (d.cap) { const s = shop('cc'); s.cap = Math.max(s.used, Math.min(12, s.cap + +d.cap)); return render(true); }
@@ -744,7 +770,7 @@ function book() {
   setTimeout(() => {
     const s = shop(S.shop), pct = deal(s), [svc, full] = s.services[S.svc], wasNew = !s.visited;
     const seed = 1000 + Math.floor(Math.random() * 8000);
-    const b = { shop: s.id, svc, time: S.slot, day: ['today', 'Wed', 'Thu', 'Fri'][S.day], full, pct, price: off(full, pct), code: 'DT' + seed, seed, fresh: true };
+    const b = { shop: s.id, svc, time: S.slot, day: ['today', 'Wed', 'Thu', 'Fri'][S.day], full, pct, price: off(full, pct), code: 'DT' + seed, seed, fresh: true, wasNew, dayIdx: S.day };
     S.bookings.unshift(b); S.last = b;
     if (S.day === 0) { s.used = Math.min(s.cap, s.used + 1); s.slots = s.slots.map(([t, o]) => [t, t === S.slot ? 0 : o]); }
     if (s.id === 'cc' && S.day === 0) {
@@ -754,6 +780,34 @@ function book() {
     s.visited = true; S.booking = false; S.slot = null; S.screen = 'done';
     render();
   }, 700);
+}
+
+function showModal() {
+  const m = $('modal'), b = S.ask && S.bookings.find((x) => x.code === S.ask);
+  if (!b) { m.innerHTML = ''; return; }
+  const s = shop(b.shop);
+  m.innerHTML = `<div class="scrim" id="scrim"><div class="modal" role="dialog" aria-label="Cancel booking">
+    <span class="grab"></span>
+    <h2 class="h2">Cancel this booking?</h2>
+    <div class="summary"><img src="${IMG[s.id]}" alt=""><div><div class="h3">${b.svc} at ${s.name}</div><div class="sub">${b.day === 'today' ? 'Today' : b.day}, ${b.time} pm · ${money(b.price)}</div></div></div>
+    <div class="rule">${I.check}It's free. Your spot goes back to the shop so another student can take it.</div>
+    <button class="danger-btn" id="confirm-cancel">Cancel booking</button>
+    <button class="secondary" id="keep">Keep it</button>
+  </div></div>`;
+  $('scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') { S.ask = null; showModal(); } });
+}
+function cancelBooking() {
+  const b = S.bookings.find((x) => x.code === S.ask), s = shop(b.shop);
+  b.cancelled = true; S.ask = null; showModal();
+  if (b.dayIdx === 0) { s.used = Math.max(0, s.used - 1); s.slots = s.slots.map(([t, o]) => [t, t === b.time ? 1 : o]); }
+  if (b.wasNew && !S.bookings.some((x) => x.shop === s.id && !x.cancelled)) s.visited = false;
+  if (s.id === 'cc' && b.dayIdx === 0) {
+    const r = S.owner.list.find((x) => x.who === 'Percy A.' && x.time === b.time && !x.cancelled);
+    if (r) { r.cancelled = true; r.fresh = true; }
+    S.push = `Percy A. cancelled the ${b.time} pm ${b.svc.toLowerCase()}. The deal spot is open again.`;
+  }
+  S.tab = 'bookings'; render();
+  toast(`Cancelled. Your ${b.time} pm spot is open for someone else.`);
 }
 
 /* clock + fit to the projector */
