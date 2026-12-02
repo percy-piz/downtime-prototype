@@ -11,7 +11,7 @@ A clickable prototype of **downtime**, a hyper-local marketplace where local sho
 
 Book Corner Chair Barbers in the student app, then switch to the shop app to watch the booking arrive. Reload the page to reset the demo.
 
-Everything is a single `index.html` file with no build step. Shops, people and numbers are examples.
+Everything is a single `index.html` file with no build step. Some shops use the names of real businesses near campus for illustration; the deals, prices, bookings and shop numbers are hypothetical, and the photos are stock photos, not of those shops.
 
 ## Photo credits
 
